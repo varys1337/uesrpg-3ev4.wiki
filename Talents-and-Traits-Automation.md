@@ -21,7 +21,6 @@
 - [Weapon Expertise](#weapon-expertise)
 - [Racial](#racial)
 - [Expanded Racial Talents](#expanded-racial-talents)
-- [WIP Matrix — Traits](#wip-matrix--traits)
 
 ---
 
