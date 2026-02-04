@@ -78,9 +78,7 @@ Global lanes (apply to **all** skills, including Magic Skills):
 
 Per-skill lane:
 
-- `system.modifiers.skills.<skillKey>`
-
-> **Important:** These apply **at roll-time only** and **never mutate stored skill values**.
+- `system.modifiers.skills.<skillKey> (e.g. system.modifiers.skills.athletics)`
 
 #### 2.3) Spellcasting TN (casting test)
 
@@ -185,9 +183,6 @@ Supports:
 - `system.modifiers.initiative.base`
 - `system.modifiers.initiative.bonus`
 
-Not supported (by design):
-
-- `initiative.value` *(initiative is derived)*
 
 #### 4.2) Speed
 
@@ -213,8 +208,6 @@ Supported:
 - `system.modifiers.magicka.value`
 
 **Guidance:** Prefer these `system.modifiers.magicka.*` lanes over directly changing `system.magicka.max/value`, because Magicka max/value are derived and clamped during actor preparation.
-
-**Behavior:** Max values are derived. Current values are clamped only if exceeding max. No direct mutation of current values via AE unless a supported `.value` lane exists (see [.value semantics](#value-semantics-current-values)).
 
 ---
 
