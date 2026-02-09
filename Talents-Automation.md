@@ -264,7 +264,7 @@ Traits are generally implemented via **Active Effect changes** on compendium ite
 | Bound | **Item/AE** | — | Passive; narrative rules |
 | Climber (X) | **Item/AE** | — | Sets climb speed |
 | Crawler | **Item/AE** | — | Halves speed |
-| Dark Sight | **Item/AE** | — | Passive |
+| Dark Sight | **Item/AE** | Core FVTT | Passive |
 | Dawn-Cursed (X) | **Item/AE** | — | Damage in sunlight; narrative |
 | Deaf | **Item/AE** | — | Links to Deafened condition |
 | Disease Resistance (X%) | **Full** | `src/core/traits/trait-automation.js` via `getDiseaseResistancePercent`; `racial-talents.js` | Race-aware calculation integrated with racial bonuses |
@@ -272,7 +272,7 @@ Traits are generally implemented via **Active Effect changes** on compendium ite
 | Flyer (X) | **Item/AE** | — | Sets flight speed |
 | Frightening (X) | **Item/AE** | — | Panic test; narrative |
 | From Beyond | **Item/AE** | — | Immunities; passive |
-| Immunity (*) | **Item/AE** | — | Passive |
+| Immunity (*) | **Item/AE** | **Full**| Passive |
 | Incorporeal | **Full** | `src/core/combat/damage/resolver/resolve.js` | Blocks non-magic damage; implemented in damage resolver |
 | Natural Toughness (X) | **Full** | `src/core/magic/damage-application.js`; `damage/resolver/resolve.js`; `features/rule-elements.js` | Counted in damage mitigation pipeline |
 | Natural Weapons | **Item/AE** | — | Weapon profile override on actor data |
@@ -284,7 +284,7 @@ Traits are generally implemented via **Active Effect changes** on compendium ite
 | Running Out of Luck | **Item/AE** | — | Doubles luck burn; narrative |
 | Savage | **Item/AE** | — | Proven quality; passive |
 | Silver-Scarred (X) | **Item/AE** | — | Increased silver damage |
-| Skeletal | **Item/AE** | — | −20 to ranged; passive |
+| Skeletal | **Full** | — | −20 to ranged; passive |
 | Spell Absorption (X) | **Full** | `src/core/combat/damage/resolver/resolve.js` | d10 check to absorb spell; MP recovery |
 | Strong Jaws | **Item/AE** | — | Auto-grapple on bite; narrative |
 | Stunted Magicka | **Item/AE** | — | Passive |
@@ -296,7 +296,7 @@ Traits are generally implemented via **Active Effect changes** on compendium ite
 | Terrifying (X) | **Item/AE** | — | Horror test; narrative |
 | Thick Skull | **Item/AE** | — | Stun/Dazed immunity; passive |
 | Tough (X) | **Full** | `src/core/documents/actor.js` | Increases WT in derived data; supports Alt Wounds setting |
-| Undead | **Item/AE** | — | Comprehensive immunities; passive |
+| Undead | **Full** | — | Comprehensive immunities; passive |
 | Undying | **Item/AE** | — | Disease/aging immunity; passive |
 | Unnatural Senses (*, X) | **Item/AE** | — | Passive |
 | Vicious (X) | **Item/AE** | — | Treats SB as X for damage |
