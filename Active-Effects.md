@@ -1,362 +1,485 @@
-# UESRPG 3ev4 — Active Effects Guide (Foundry VTT v13.351)
+# UESRPG 3ev4 — Attribute Keys for Active Effects (Foundry VTT v13.351)
 
-This page documents the **Active Effects (AE)** framework implemented for **UESRPG 3ev4** on **Foundry VTT v13.351**.
+This page is a **system-specific reference** for **which `key` paths actually do something** in UESRPG 3ev4 when used in:
 
-Use this as:
+- **Active Effects (AE)**: Item → *Active Effects* tab → *Changes* (or Actor effects), and
+- any automation that emits Active Effects (talents, traits, powers, combat advantage, etc.)
 
-- A reference for content creators (items, talents, traits)
-- A debugging guide for maintainers
-- A roadmap marker distinguishing implemented vs deferred AE lanes
-
----
-
-## Core semantics
-
-### ADD vs OVERRIDE
-
-For every supported modifier key:
-
-- **ADD** — stack-safe summation
-- **OVERRIDE** — deterministic replacement (highest-priority OVERRIDE wins)
-
-
-### Transfer semantics (locked)
-
-Effects transfer is intentionally constrained:
-
-- **Weapons / Armor:** apply effects **only if** `item.system.equipped === true`
-- **Talents / Traits:** always apply
-- **Spells:** **WIP** (transfer rules not yet finalized/introduced) - target bound by default.
+If you set a key that the system never reads, nothing will happen (even if Foundry allows you to store it).
 
 ---
 
-## Supported AE keys by subsystem
+## How UESRPG reads Active Effects
 
-### 1) Characteristics
+### Deterministic numeric lanes (recommended)
+Most “number bonuses” in UESRPG are read **deterministically** at runtime:
 
-| Lane | Key |
+- Only **ADD** and **OVERRIDE** are interpreted by the UESRPG evaluator.
+- Values must be **numeric** (number or numeric string), except for **typed damage** (see below).
+- Priority matters for OVERRIDE (highest priority wins). ADD always stacks.
+
+These lanes usually live under `system.modifiers.*`.
+
+### Direct boolean flags (also supported)
+Some keys are **booleans** read straight from `actor.system` (Foundry applies the AE change to data; UESRPG then checks it).
+
+Typical examples:
+- `system.traits.immunity.*`
+- `system.traits.movement.*`
+- `system.traits.condition.*`
+
+Use **OVERRIDE** for boolean flags. Value can be `true`, `false`, `1`, `0`, `"true"`, `"false"` (truthy/falsey is what matters).
+
+### Context-gated effects (advanced)
+Some temporary combat effects are only meant to apply in a specific context (e.g. “only vs this opponent”, “only melee attacks”).
+
+Convention used by UESRPG:
+- Put conditions in `effect.flags.uesrpg.conditions` as an object, e.g.
+  - `opponentUuid`
+  - `attackMode` (`melee|ranged|magic`)
+  - `itemUuid`
+  - `requireIsolatedDuel` (special boolean; evaluated dynamically)
+
+> If an effect has `flags.uesrpg.conditions`, **all present conditions must match**, or the change is ignored for that evaluation pass.
+
+---
+
+## Key naming rules you’ll need
+
+### Skill / profession lane key normalization
+Anywhere you see **`<skillKey>`** or **`<professionKey>`** below, the system normalizes names as:
+
+- lowercase
+- remove spaces
+- remove non `[a-z0-9_]`
+
+Examples:
+- `"Heavy Armor"` → `heavyarmor`
+- `"Destruction Magic"` → `destructionmagic`
+- `"Sneak"` → `sneak`
+
+This matters for keys like `system.modifiers.skills.<skillKey>`.
+
+### Hit location names for armor-rating keys
+Location-specific armor rating keys use these canonical tokens:
+
+- `Head`
+- `Body`
+- `RightArm`
+- `LeftArm`
+- `RightLeg`
+- `LeftLeg`
+
+---
+
+# Attribute Key Reference
+
+## 1) Test & Skill TN modifiers
+
+These keys affect **Target Number (TN)** computations for most tests.
+
+### Global test lanes
+
+| Key | Type | What it affects |
+|---|---:|---|
+| `system.modifiers.tests.all` | number | All tests (skills + characteristic tests) |
+| `system.modifiers.tests.fear` | number | Fear tests |
+| `system.modifiers.tests.social` | number | Social tests |
+| `system.modifiers.tests.observe` | number | Observe / perception-style tests |
+
+### Skill lanes
+
+| Key | Type | What it affects |
+|---|---:|---|
+| `system.modifiers.skills._all` | number | All skill tests |
+| `system.modifiers.skills.<skillKey>` | number | One specific skill (by normalized skill name) |
+| `system.modifiers.skills.<professionKey>` | number | Skill tests belonging to that profession key (system uses a profession key lane if present) |
+
+**Special skill lanes (used by automation):**
+
+| Key | Type | What it affects |
+|---|---:|---|
+| `system.modifiers.skills.frenziedPenalty` | number | “Frenzied” penalty lane (applied to most non-physical skills) |
+| `system.modifiers.skills.physicalExertion` | number | “Physical Exertion” bonus lane (STR/END-based skills only; not Combat Style) |
+
+### Characteristic test lanes (TN modifiers, not stat changes)
+
+These keys apply when a test is based on a characteristic.
+
+| Characteristic | Key |
 |---|---|
-| STR | `system.modifiers.characteristics.str` |
-| AGI | `system.modifiers.characteristics.agi` |
-| END | `system.modifiers.characteristics.end` |
-| PER | `system.modifiers.characteristics.per` |
-| WIL | `system.modifiers.characteristics.wil` |
-| INT | `system.modifiers.characteristics.int` |
-| CHA | `system.modifiers.characteristics.cha` |
-| LUC | `system.modifiers.characteristics.luc` |
+| Strength | `system.modifiers.characteristics.str` |
+| Endurance | `system.modifiers.characteristics.end` |
+| Agility | `system.modifiers.characteristics.agi` |
+| Intelligence | `system.modifiers.characteristics.int` |
+| Willpower | `system.modifiers.characteristics.wp` |
+| Perception | `system.modifiers.characteristics.prc` |
+| Personality | `system.modifiers.characteristics.prs` |
+| Luck | `system.modifiers.characteristics.lck` |
 
 ---
 
-### 2) Combat & Rolls
+## 2) Combat TN modifiers
 
-#### 2.1) Combat Target Numbers (TN)
+These keys affect combat TN calculations (unopposed checks and/or opposed workflows).
 
-**Attacker**
-
-- `system.modifiers.combat.attackTN`
-
-**Defender**
-
-- `system.modifiers.combat.defenseTN.total`
-- `system.modifiers.combat.defenseTN.evade`
-- `system.modifiers.combat.defenseTN.block`
-- `system.modifiers.combat.defenseTN.parry`
-- `system.modifiers.combat.defenseTN.counter`
-
-Applies to:
-
-- Opposed combat
-- Unopposed combat-style rolls (parity guaranteed)
-- UI: **full provenance** shown in the TN breakdown (collapsible)
-
-#### 2.2) Skills (roll-time lanes only)
-
-Global lanes (apply to **all** skills, including Magic Skills):
-
-- `system.modifiers.tests.all`
-- `system.modifiers.skills._all`
-
-Per-skill lane:
-
-- `system.modifiers.skills.<skillKey> (e.g. system.modifiers.skills.athletics)`
-
-#### 2.3) Spellcasting TN (casting test)
-
-Evaluated inside `computeMagicCastingTN()` and summed into the TN breakdown.
-
-Global lanes (apply to all casting):
-
-- `system.modifiers.tests.all`
-- `system.modifiers.skills._all`
-- `system.modifiers.magic.castingTN._all` *(virtual lane; supported even if not present in template data)*
-
-School-specific lanes (spell `system.school`):
-
-Supported school keys:
-`alteration`, `conjuration`, `destruction`, `illusion`, `mysticism`, `necromancy`, `restoration`
-
-Author either of:
-
-- `system.modifiers.skills.alteration`
-- `system.modifiers.skills.conjuration`
-- `system.modifiers.skills.destruction`
-- `system.modifiers.skills.illusion`
-- `system.modifiers.skills.mysticism`
-- `system.modifiers.skills.necromancy`
-- `system.modifiers.skills.restoration`
-
-And/or the casting-only equivalents:
-
-- `system.modifiers.magic.castingTN.alteration`
-- `system.modifiers.magic.castingTN.conjuration`
-- `system.modifiers.magic.castingTN.destruction`
-- `system.modifiers.magic.castingTN.illusion`
-- `system.modifiers.magic.castingTN.mysticism`
-- `system.modifiers.magic.castingTN.necromancy`
-- `system.modifiers.magic.castingTN.restoration`
+| Key | Type | What it affects |
+|---|---:|---|
+| `system.modifiers.combat.attackTN` | number | Attacker-side attack TN (general) |
+| `system.modifiers.combat.defenseTN.total` | number | Defender-side defense TN (general) |
+| `system.modifiers.combat.defenseTN.evade` | number | Evade TN |
+| `system.modifiers.combat.defenseTN.block` | number | Block TN |
+| `system.modifiers.combat.defenseTN.parry` | number | Parry TN |
+| `system.modifiers.combat.defenseTN.counter` | number | Counter TN |
+| `system.modifiers.combat.opposed.attackTN` | number | **Opposed-only** attack TN lane (used by “Advantage” effects like Press Advantage / Overextend) |
 
 ---
 
-### 3) Damage system
+## 3) Magic casting TN modifiers
 
-#### 3.1) Attacker-side modifiers
+Casting TN lanes:
 
-**Bonus damage**
+| Key | Type | What it affects |
+|---|---:|---|
+| `system.modifiers.magic.castingTN._all` | number | All casting TNs |
+| `system.modifiers.magic.castingTN.alteration` | number | Alteration casting TN |
+| `system.modifiers.magic.castingTN.conjuration` | number | Conjuration casting TN |
+| `system.modifiers.magic.castingTN.destruction` | number | Destruction casting TN |
+| `system.modifiers.magic.castingTN.illusion` | number | Illusion casting TN |
+| `system.modifiers.magic.castingTN.mysticism` | number | Mysticism casting TN |
+| `system.modifiers.magic.castingTN.necromancy` | number | Necromancy casting TN |
+| `system.modifiers.magic.castingTN.restoration` | number | Restoration casting TN |
 
-- `system.modifiers.combat.damage.dealt`
-
-Supports:
-
-- Numeric: `+3`
-- Typed: `3[fire]`, `2[frost]`, etc.
-
-
-**Penetration**
-
-- `system.modifiers.combat.penetration`
-
-> Note: Penetration effectively reduces target armor by increasing penetration. (even if not strictly RAW in all interpretations.)
-
-#### 3.2) Defender-side modifiers
-
-- Damage taken: `system.modifiers.combat.damage.taken`
-- Flat mitigation: `system.modifiers.combat.mitigation.flat`
-
-#### 3.3) Armor rating & resistances
-
-**Armor Rating**
-
-- `system.modifiers.combat.armorRating`
-- `system.modifiers.combat.armorRating.<LocationKey>`
-  - `system.modifiers.combat.armorRating.Head`
-  - `system.modifiers.combat.armorRating.Body`
-  - `system.modifiers.combat.armorRating.RightArm`
-  - `system.modifiers.combat.armorRating.LeftArm`
-  - `system.modifiers.combat.armorRating.RightLeg`
-  - `system.modifiers.combat.armorRating.LeftLeg`
-
-**Resistances**
-
-- Fire: `system.resistance.fireR` / `system.modifiers.resistance.fireR` / `system.traits.resistance.fire`
-- Frost: `system.resistance.frostR` / `system.modifiers.resistance.frostR` / `system.traits.resistance.frost`
-- Shock: `system.resistance.shockR` / `system.modifiers.resistance.shockR` / `system.traits.resistance.shock`
-- Poison: `system.resistance.poisonR` / `system.modifiers.resistance.poisonR` / `system.traits.resistance.poison`
-- Disease: `system.resistance.diseaseR` / `system.modifiers.resistance.diseaseR` / `system.traits.resistance.disease`
-
-- Magic: `system.resistance.magicR` / `system.modifiers.resistance.magicR`
-- Silver: `system.resistance.silverR` / `system.modifiers.resistance.silverR`
-- Sunlight: `system.resistance.sunlightR` / `system.modifiers.resistance.sunlightR`
-- Physical: `system.resistance.physicalR` / `system.modifiers.resistance.physicalR`
-
-**Natural Toughness (RAW-aligned)**
-
-- `system.modifiers.resistance.natToughness`
-
-> Natural Toughness reduces all damage types. It functions like AR but does **not** count as armor.
+> The system also treats each school as a “skill lane” (`system.modifiers.skills.<school>`) in some contexts.
 
 ---
 
-### 4) Derived stats
+## 4) Magic cost modifiers
 
-#### 4.1) Initiative
+Spell cost lanes:
 
-- `system.modifiers.initiative.base`
-- `system.modifiers.initiative.bonus`
+| Key | Type | What it affects |
+|---|---:|---|
+| `system.modifiers.magic.cost._all` | number | All spell costs |
+| `system.modifiers.magic.cost.<schoolKey>` | number | Spell cost for that school (normalized school name) |
 
-
-#### 4.2) Speed
-
-- `system.modifiers.speed.base`
-- `system.modifiers.speed.bonus`
-- `system.modifiers.speed.value`
+Examples of `<schoolKey>`: `destruction`, `restoration`, etc.
 
 ---
 
-### 5) Resources (Max values only)
+## 5) Spell defense modifiers
 
-Supported:
+| Key | Type | What it affects |
+|---|---:|---|
+| `system.modifiers.magic.spellReflect` | number | Spell Reflect chance/bonus (system-specific) |
+| `system.modifiers.magic.spellAbsorption` | number | Spell Absorption chance/bonus (system-specific) |
 
-- `system.modifiers.hp.max`
-- `system.modifiers.stamina.max`
-- `system.modifiers.luck_points.max`
+---
 
-#### Magicka (derived max/value adjustments)
+## 6) Stealth modifiers
 
-- `system.modifiers.magicka.base`
-- `system.modifiers.magicka.bonus`
+| Key | Type | What it affects |
+|---|---:|---|
+| `system.modifiers.stealth.visual` | number | Visual stealth checks/logic |
+| `system.modifiers.stealth.auditory` | number | Auditory stealth checks/logic |
+
+---
+
+## 7) Damage & penetration modifiers
+
+### Flat / untyped numeric lanes
+
+| Key | Type | What it affects |
+|---|---:|---|
+| `system.modifiers.combat.damage.dealt` | number or typed | Bonus to damage dealt (see typed syntax below) |
+| `system.modifiers.combat.damage.taken` | number | Modifier to damage taken |
+| `system.modifiers.combat.penetration` | number | Armor penetration bonus |
+| `system.modifiers.combat.damageMitigation.flat` | number | Flat reduction applied during mitigation |
+
+### Typed bonus damage syntax (supported on `damage.dealt`)
+You can add typed bonus damage using:
+
+- `"<number>[<type>]"`, e.g. `2[fire]`, `-1[shock]`
+
+`<type>` is a damage type key used by the damage resolver (examples: `physical`, `fire`, `frost`, `shock`, `poison`, `disease`, `magic`, `silver`, `sunlight`).
+
+---
+
+## 8) Armor Rating (AR) modifiers
+
+| Key | Type | What it affects |
+|---|---:|---|
+| `system.modifiers.combat.armorRating` | number | Global AR bonus (applies broadly) |
+| `system.modifiers.combat.armorRating.<location>` | number | Location AR bonus (Head/Body/RightArm/LeftArm/RightLeg/LeftLeg) |
+
+Example location key:
+- `system.modifiers.combat.armorRating.RightArm` → +AR to Right Arm only.
+
+---
+
+## 9) Resistances
+
+There are **three families** used by current code. Prefer the **modifiers** lanes unless you are intentionally setting a base value.
+
+### A) Base resistance values
+These are “base” stats used by damage reduction.
+
+| Key | Type | What it affects |
+|---|---:|---|
+| `system.resistance.fireR` | number | Fire resistance |
+| `system.resistance.frostR` | number | Frost resistance |
+| `system.resistance.shockR` | number | Shock resistance |
+| `system.resistance.poisonR` | number | Poison resistance |
+| `system.resistance.diseaseR` | number | Disease resistance |
+| `system.resistance.magicR` | number | Magic resistance |
+| `system.resistance.silverR` | number | Silver resistance |
+| `system.resistance.sunlightR` | number | Sunlight resistance |
+| `system.resistance.physicalR` | number | Physical resistance |
+| `system.resistance.natToughness` | number | Natural Toughness (used as flat DR component) |
+
+### B) Resistance modifier lanes (recommended)
+These are additive/override lanes read during resistance resolution.
+
+| Key | Type | What it affects |
+|---|---:|---|
+| `system.modifiers.resistance.fireR` | number | Fire resistance modifier |
+| `system.modifiers.resistance.frostR` | number | Frost resistance modifier |
+| `system.modifiers.resistance.shockR` | number | Shock resistance modifier |
+| `system.modifiers.resistance.poisonR` | number | Poison resistance modifier |
+| `system.modifiers.resistance.diseaseR` | number | Disease resistance modifier |
+| `system.modifiers.resistance.magicR` | number | Magic resistance modifier |
+| `system.modifiers.resistance.silverR` | number | Silver resistance modifier |
+| `system.modifiers.resistance.sunlightR` | number | Sunlight resistance modifier |
+| `system.modifiers.resistance.physicalR` | number | Physical resistance modifier |
+| `system.modifiers.resistance.natToughness` | number | Natural Toughness modifier |
+
+### C) Legacy / compatibility lanes
+These exist to support older data paths.
+
+| Key | Type | Notes |
+|---|---:|---|
+| `system.resistances.poison` | number | Legacy poison lane read by damage reduction |
+| `system.resistances.disease` | number | Legacy disease lane read by damage reduction |
+| `system.resistances.magic` | number | Legacy magic lane read by damage reduction |
+| `system.traits.resistance.fire` | number | Legacy trait lane (fire) used in resistance aggregation |
+| `system.traits.resistance.frost` | number | Legacy trait lane (frost) used in resistance aggregation |
+| `system.traits.resistance.shock` | number | Legacy trait lane (shock) used in resistance aggregation |
+| `system.traits.resistance.poison` | number | Legacy trait lane (poison) used in resistance aggregation |
+| `system.traits.resistance.disease` | number | Legacy trait lane (disease) used in resistance aggregation |
+| `system.traits.resistance.physical` | number | Legacy trait lane (physical) used by damage reduction |
+
+---
+
+## 10) Resources (HP / Magicka / Stamina / Luck)
+
+Resource modifiers are read with a common pattern:
+
+- `system.modifiers.<resource>.base`
+- `system.modifiers.<resource>.bonus`
+- `system.modifiers.<resource>.max`
+- `system.modifiers.<resource>.value`
+
+Resources currently using this pipeline:
+- `hp`
+- `magicka`
+- `stamina`
+- `luck_points`
+
+Example keys:
 - `system.modifiers.magicka.max`
-- `system.modifiers.magicka.value`
+- `system.modifiers.stamina.value`
 
-**Guidance:** Prefer these `system.modifiers.magicka.*` lanes over directly changing `system.magicka.max/value`, because Magicka max/value are derived and clamped during actor preparation.
+### Action Points (AP)
+AP uses explicit lanes:
 
----
+| Key | Type | What it affects |
+|---|---:|---|
+| `system.modifiers.action_points.max` | number | AP maximum |
+| `system.modifiers.action_points.value` | number | AP current value (clamped to max) |
 
-### 6) Wound threshold & wound immunities
+### Lucky / Unlucky active slot counts
+These do **not** change the stored lucky/unlucky numbers; they only change how many slots are “active” for crit matching.
 
-- `system.modifiers.wound_threshold.bonus`
-- `system.modifiers.wound_threshold.value`
-
-Passive wound penalty suppression:
-
-- `system.traits.immunity.passiveWounds` *(boolean)*
-
-> Applies after form/trait adjustments.
-
----
-
-### 7) Carry & encumbrance
-
-#### 7.1) Carry capacity
-
-- `system.modifiers.carry.base`
-- `system.modifiers.carry.bonus`
-- `system.modifiers.carry.override`
-
-#### 7.2) Encumbrance penalty lanes (RAW-aligned)
-
-Test penalty:
-
-- `system.modifiers.encumbrance.testPenalty`
-
-Legacy alias (still supported):
-
-- `system.modifiers.encumbrance.penalty`
-
-Speed penalty:
-
-- `system.modifiers.encumbrance.speedPenalty`
-
-Stamina penalty:
-
-- `system.modifiers.encumbrance.staminaPenalty`
-
-
-**Encumbrance → Fatigue conversion (RAW)**
-
-If encumbrance penalties would reduce Stamina max below 0:
-
-- Stamina max is clamped to 0
-- Excess converts into fatigue bonus
-- Conversion is derived-only and reversible
+| Key | Type | What it affects |
+|---|---:|---|
+| `system.modifiers.lucky_numbers.max` | number | Active lucky slots (alias: `.value`) |
+| `system.modifiers.lucky_numbers.value` | number | Alias of `.max` |
+| `system.modifiers.unlucky_numbers.max` | number | Active unlucky slots (alias: `.value`) |
+| `system.modifiers.unlucky_numbers.value` | number | Alias of `.max` |
 
 ---
 
-### 8) Fatigue / Exhaustion
+## 11) Initiative & Speed
 
-Bonus lane:
+### Initiative Rating (IR)
 
-- `system.modifiers.fatigue.bonus`
-- Alias: `system.modifiers.exhaustion.bonus`
+| Key | Type | What it affects |
+|---|---:|---|
+| `system.modifiers.initiative.base` | number | IR base |
+| `system.modifiers.initiative.bonus` | number | IR bonus |
+| `system.modifiers.initiative.value` | number | IR total |
+| `system.modifiers.initiative.flat` | number | Flat IR add-on |
+| `system.modifiers.initiative.mult.agi` | number | Multiplier for AGI contribution |
+| `system.modifiers.initiative.mult.int` | number | Multiplier for INT contribution |
+| `system.modifiers.initiative.mult.prc` | number | Multiplier for PRC contribution |
 
-Penalty lane:
+### Speed
 
-- `system.modifiers.fatigue.penalty`
-- Alias: `system.modifiers.exhaustion.penalty`
-
-Application order:
-
-1. Encumbrance overflow (derived)
-2. Fatigue bonus AE
-3. Fatigue level calculation
-4. Base fatigue penalty
-5. Fatigue penalty AE
-
----
-
-### 9) Condition immunities ( Use `1` for values to activate)
-
-| Condition (UI / rules text) | AE Key |
-|---|---|
-| Paralysis | `system.traits.immunity.paralysis` |
-| Stunned | `system.traits.immunity.stunned` |
-| Unconscious | `system.traits.immunity.unconscious` |
-| Prone | `system.traits.immunity.prone` |
-| Fear / Panic | `system.traits.immunity.fear` |
-| Horror | `system.traits.immunity.horror` |
-| Charm / Mind Control | `system.traits.immunity.charm` |
-| Bleeding | `system.traits.immunity.bleeding` |
-| Burning | `system.traits.immunity.burning` |
-| Poisoned | `system.traits.immunity.poisoned` |
-| Disease | `system.traits.immunity.disease` |
-| Fatigue | `system.traits.immunity.fatigue` |
-| Exhaustion | `system.traits.immunity.exhaustion` |
+| Key | Type | What it affects |
+|---|---:|---|
+| `system.modifiers.speed.value` | number | Ground speed |
+| `system.modifiers.speed.swimSpeed` | number | Swim speed |
+| `system.modifiers.speed.flySpeed` | number | Fly speed |
 
 ---
 
-### 10) Initiative Rating (IR)
+## 12) Carry & Encumbrance
 
-Current / override + special formula replacement lanes:
+### Carry capacity
 
-- `system.modifiers.initiative.bonus` *(ADD / OVERRIDE)*
-- `system.modifiers.initiative.base` *(ADD / OVERRIDE)*
-- `system.modifiers.initiative.value` *(ADD / OVERRIDE)*
+| Key | Type | What it affects |
+|---|---:|---|
+| `system.modifiers.carry.base` | number | Carry base |
+| `system.modifiers.carry.bonus` | number | Carry bonus |
+| `system.modifiers.carry.override` | number | Carry override (use OVERRIDE) |
 
-Special-formula (deterministic) support:
+### Encumbrance penalties
 
-- `system.modifiers.initiative.mult.agi` *(ADD / OVERRIDE; default 1; ADD treated as delta on top of 1)*
-- `system.modifiers.initiative.mult.int` *(ADD / OVERRIDE; default 1; ADD treated as delta on top of 1)*
-- `system.modifiers.initiative.mult.prc` *(ADD / OVERRIDE; default 1; ADD treated as delta on top of 1)*
-- `system.modifiers.initiative.flat` *(ADD / OVERRIDE; default 0)*
-
-Computed as:
-
-```
-IR = AB*mAgi + IB*mInt + PcB*mPrc + flat + bonus
-```
-
-Then:
-
-1. Legacy item-based replacement (`replace.ini`) still runs
-2. `system.modifiers.initiative.value` applies last (ADD/OVERRIDE)
+| Key | Type | What it affects |
+|---|---:|---|
+| `system.modifiers.encumbrance.testPenalty` | number | Penalty to tests from encumbrance |
+| `system.modifiers.encumbrance.speedPenalty` | number | Speed penalty from encumbrance |
+| `system.modifiers.encumbrance.staminaPenalty` | number | Stamina penalty from encumbrance |
+| `system.modifiers.encumbrance.penalty` | number | **Legacy alias** (treated like a test penalty) |
 
 ---
 
-### 11) Action Points
+## 13) Fatigue / Exhaustion
 
-- `system.modifiers.action_points.max` *(ADD / OVERRIDE)*
-- `system.modifiers.action_points.value` *(ADD / OVERRIDE)*
-
----
-
-### 12) Lucky / Unlucky Numbers (crit matching only)
-
-- `system.modifiers.lucky_numbers.max` *(ADD / OVERRIDE)*
-  - Alias: `system.modifiers.lucky_numbers.value`
-- `system.modifiers.unlucky_numbers.max` *(ADD / OVERRIDE)*
-  - Alias: `system.modifiers.unlucky_numbers.value`
+| Key | Type | What it affects |
+|---|---:|---|
+| `system.modifiers.fatigue.bonus` | number | Fatigue bonus lane |
+| `system.modifiers.fatigue.penalty` | number | Fatigue penalty lane |
+| `system.modifiers.exhaustion.bonus` | number | Alias of fatigue bonus |
+| `system.modifiers.exhaustion.penalty` | number | Alias of fatigue penalty |
 
 ---
 
-## Deferred / Not implemented (by design)
+## 14) Wound threshold & wound immunity
 
-These are explicitly not implemented yet and safe to ignore until future updates:
-
-- Spell targeting & spell AE transfer logic
-- Economy modifiers
-- Armor mobility penalties as explicit AE lanes (currently handled internally, not AE-exposed)
-- Initiative “current value” overrides
-- Any AE mutating stored document data
+| Key | Type | What it affects |
+|---|---:|---|
+| `system.wound_threshold.bonus` | number | Wound threshold bonus |
+| `system.wound_threshold.value` | number | Wound threshold total |
+| `system.traits.immunity.passiveWounds` | boolean | Ignore passive wound penalties |
 
 ---
 
+## 15) Movement traits
+
+| Key | Type | What it affects |
+|---|---:|---|
+| `system.traits.movement.waterBreathing` | boolean | Can breathe underwater |
+| `system.traits.movement.waterWalking` | boolean | Can walk on water |
+| `system.modifiers.movement.fallDamage` | number | Fall damage modifier |
+
+---
+
+## 16) Condition immunities (boolean)
+
+Use: `system.traits.immunity.<conditionKey>`
+
+Common condition keys used by the condition engine include (non-exhaustive, but these are the ones wired to immunities in the current codebase):
+
+- `bleeding`
+- `burning`
+- `charmed`
+- `deafened`
+- `feared`
+- `frenzied`
+- `frozen`
+- `grappled`
+- `hidden`
+- `horrified`
+- `incapacitated`
+- `intoxicated`
+- `invisible`
+- `paralyzed`
+- `petrified`
+- `poisoned`
+- `prone`
+- `silenced`
+- `stunned`
+- `unconscious`
+- `panicked` / `panic` (legacy naming appears in some trait logic)
+
+> If you’re authoring new content, prefer the exact condition keys used by the system’s condition engine.
+
+---
+
+## 17) Condition state flags (boolean)
+
+These are boolean “state” flags some rules check directly.
+
+| Key | Type | What it affects |
+|---|---:|---|
+| `system.traits.condition.silenced` | boolean | Silenced state |
+| `system.traits.condition.invisible` | boolean | Invisible state |
+| `system.traits.condition.blinded` | boolean | Blinded state |
+| `system.traits.condition.paralyzed` | boolean | Paralyzed state |
+| `system.traits.condition.frenzied` | boolean | Frenzied state |
+| `system.traits.condition.calmed` | boolean | Calmed state |
+| `system.traits.condition.panicked` | boolean | Panicked state |
+| `system.traits.condition.horrified` | boolean | Horrified state |
+
+---
+
+# Practical Examples (copy/paste ready)
+
+## Example A — “Press Advantage” (like the built-in combat option)
+Applies a +10 (or +20) bonus to the attacker’s **next melee** attack TN against a specific opponent.
+
+Change:
+- Key: `system.modifiers.combat.opposed.attackTN`
+- Mode: **ADD**
+- Value: `10`
+- Priority: `20`
+
+Advanced (context gating):
+- Put this in the effect’s flags:
+  - `flags.uesrpg.conditions.opponentUuid = <target actor uuid>`
+  - `flags.uesrpg.conditions.attackMode = "melee"`
+
+## Example B — “Resist Fire +2”
+Change:
+- Key: `system.modifiers.resistance.fireR`
+- Mode: **ADD**
+- Value: `2`
+- Priority: `20`
+
+## Example C — “Cheaper Conjuration spells (−1 cost)”
+Change:
+- Key: `system.modifiers.magic.cost.conjuration`
+- Mode: **ADD**
+- Value: `-1`
+- Priority: `20`
+
+## Example D — “Bonus damage: +2 Fire”
+Change:
+- Key: `system.modifiers.combat.damage.dealt`
+- Mode: **ADD**
+- Value: `2[fire]`
+- Priority: `20`
+
+## Example E — “Water Breathing”
+Change:
+- Key: `system.traits.movement.waterBreathing`
+- Mode: **OVERRIDE**
+- Value: `true`
+- Priority: `20`
+
+---
+
+## Notes for maintainers (why some keys look duplicated)
+You may see both “new” and “legacy” keys (e.g. `system.resistance.*` and `system.resistances.*`). These exist because the codebase still supports older data shapes; content authors should prefer the **modern modifier lanes** under `system.modifiers.*` unless the feature explicitly calls for editing a base value.
 
