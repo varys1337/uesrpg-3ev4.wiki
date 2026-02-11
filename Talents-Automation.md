@@ -1,6 +1,5 @@
 # UESRPG 3ev4 — Talents, Traits & Powers Automation Matrix
 
-> Generated from exhaustive cross-referencing of `docs/Core/Chapter 4 - Talents and Traits.md` against all automation source files in `src/`.
 
 ## Status Legend
 
