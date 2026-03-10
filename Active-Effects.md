@@ -162,7 +162,7 @@ Spell cost lanes:
 |---|---:|---|
 | `system.modifiers.magic.cost._all` | number | All spell costs |
 | `system.modifiers.magic.cost.<schoolKey>` | number | Spell cost for that school (normalized school name) |
-| `flags.uesrpg-3ev4.magic.stuntedMagick` | boolean | Stunted Magicka ( do not restore MP) |
+| `flags.uesrpg-3ev4.magic.stuntedMagicka` | boolean | Stunted Magicka ( do not restore MP) |
 
 Examples of `<schoolKey>`: `destruction`, `restoration`, etc.
 
