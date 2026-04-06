@@ -107,58 +107,7 @@ Chat Log:    ☑
 
 ---
 
-## How It Works at Runtime
 
-### 1. Spell Cast → AE Creation
-
-When `applySpellEffectsToTarget()` is called:
-- If the spell has `hasOverTime: true` and `overTime` data, `buildOverTimeChange()` creates an AE changes entry
-- This entry is pushed into the AE's `changes[]` array before creation on the target
-- Two paths exist:
-  - **Embedded AE path**: Spell has its own ActiveEffects → OverTime change pushed into cloned effect's changes
-  - **Tracker AE path**: Spell has no embedded AEs → A tracker AE is created with the OverTime change
-
-### 2. Combat Advances → Tick Dispatch
-
-The **Spell Tick Engine** (`spell-tick-engine.js`) listens for combat hooks:
-- `updateCombat` → detects turn/round changes
-- Dispatches `turnStart`, `turnEnd`, `roundStart`, `roundEnd` triggers
-- Calls all registered tick handlers, including the OverTime engine
-
-### 3. OverTime Engine Processes Effects
-
-For each tick:
-1. **Index Check**: The engine maintains a cached **effect index** of actors carrying OverTime effects. The index is lazily rebuilt when any ActiveEffect is created, updated, or deleted — avoiding full-scan on every tick.
-2. **Collection**: Iterates indexed actors only, resolving live effects and applying filter gates
-3. **Filter Gates** (in order):
-   - Effect must not be **disabled**
-   - Effect must not be **awaiting upkeep** (`upkeepAwaiting` flag) — OverTime pauses while the upkeep decision is pending
-   - Config trigger must match the current tick trigger
-   - Turn-based triggers require actor UUID match (prevents cross-token bleeding for unlinked tokens)
-   - Cadence gating (every N rounds/seconds)
-   - Max ticks gating
-4. **Execution**: Runs the configured payload (damage, healing, save, or end effect)
-5. **State Update**: Increments tick count, records last-tick timestamps
-6. **Chat**: Posts results if chatLog is enabled
-
-### 4. Upkeep Integration
-
-For spells with **Upkeep**, the OverTime engine cooperates with the upkeep workflow:
-
-1. When a spell's duration expires, `spell-effect-expiration.js` **disables** the AE and sets `upkeepAwaiting: true`
-2. The OverTime engine **skips** effects with `upkeepAwaiting: true` — no payload fires while the upkeep prompt is pending
-3. If the player **confirms** upkeep: the AE is re-enabled, `upkeepAwaiting` is cleared, and OverTime resumes on the next tick
-4. If the player **cancels** upkeep (or the grace window expires): the AE is deleted, and the associated Origin AE triggers teardown of all linked effects
-
-This ensures OverTime payloads never fire for effects in upkeep limbo.
-
-### 5. Effect Cleanup
-
-- **Max Ticks**: When `tickCount >= maxTicks`, the AE is automatically deleted
-- **Upkeep Expiry**: For Upkeep spells, the AE is removed when upkeep lapses
-- **Manual Removal**: GM or player can delete the AE from the effects tab
-
----
 
 ## Debugging
 
@@ -248,40 +197,6 @@ await effect.update({ changes: updatedChanges });
 | `worldTime` | When world time advances outside combat | Out-of-combat effects (use `seconds` cadence unit) |
 
 ---
-
-## Troubleshooting
-
-### "0 eligible effects found"
-
-1. **Are you the GM?** OverTime processing is GM-only
-2. **Are the tokens unlinked?** The engine scans synthetic token actors correctly — make sure the AE was actually created (check the token actor's Effects tab)
-3. **Is the AE disabled?** Disabled AEs are skipped
-4. **Does the AE have the changes entry?** Open the AE's Changes tab — you should see a `flags.uesrpg-3ev4.OverTime` key with mode `Custom (0)` and a JSON value
-5. **Does the trigger match?** If OverTime is set to `turnStart` but the combatant hasn't started their turn yet, it won't fire
-
-### "Effect created but changes[] is empty"
-
-The spell's `hasOverTime` is `false` or `overTime` sub-object is missing/empty. Check:
-- Spell sheet → Engine tab → OverTime checkbox is checked
-- OverTime fieldset shows correct values (not all defaults)
-- The spell was properly saved after enabling OverTime
-
-### "OverTime stopped firing after duration expired"
-
-This is expected behavior when the spell has **Upkeep**. When the duration boundary is reached:
-1. The AE is disabled and `upkeepAwaiting` is set to `true`
-2. The OverTime engine skips effects with `upkeepAwaiting`
-3. Respond to the upkeep chat prompt — **Upkeep** re-enables it; **End** deletes it
-4. If neither button is clicked within 1 round (grace window), the effect is automatically deleted
-
-Check the debug console for `upkeepAwaiting=N` in the skip counters to confirm this is happening.
-
-### "Heal payload shows as Damage in dropdown"
-
-If you imported from an older compendium, the spell might have `payloadType: "healing"` (legacy value). The engine handles both `"heal"` and `"healing"`, but the UI normalizes to `"heal"`. Re-save the spell sheet to update.
-
----
-
 ## API Reference
 
 Available at `game.uesrpg.magic.overTime`:
@@ -294,47 +209,3 @@ Available at `game.uesrpg.magic.overTime`:
 | `buildChange(config)` | Build a changes[] entry for AE creation |
 | `CHANGE_KEY` | The AE changes key constant (`flags.uesrpg-3ev4.OverTime`) |
 
-
-## Architecture Overview
-
-```
-┌──────────────┐    cast     ┌─────────────────┐
-│  Spell Item  │ ──────────► │ spell-effects.js │
-│  (overTime   │             │ buildOverTimeChange()
-│   config)    │             │ push into AE changes[]
-└──────────────┘             └────────┬────────┘
-                                      │ create AE on target
-                                      ▼
-                              ┌───────────────┐
-                              │ ActiveEffect   │
-                              │ changes[]:     │
-                              │   key: flags.  │
-                              │   uesrpg-3ev4. │
-                              │   OverTime     │
-                              │   value: JSON  │
-                              └───────┬───────┘
-                                      │ detected by
-                                      ▼
-┌──────────────────┐  ticks  ┌─────────────────┐
-│ spell-tick-engine│ ──────► │ overtime-engine  │
-│ (combat hooks)   │         │ _onTick()        │
-└──────────────────┘         │ _collectEffects()│
-                             │ _processEffect() │
-                             └─────────────────┘
-```
-
-### Storage Model (midi-qol / DAE inspired)
-
-OverTime config is stored as a **first-class AE `changes[]` entry**:
-
-| Property | Value |
-|----------|-------|
-| **key** | `flags.uesrpg-3ev4.OverTime` |
-| **mode** | `0` (CUSTOM) |
-| **value** | JSON string of the OverTime configuration |
-| **priority** | `20` |
-
-Mutable runtime state (tick counts, timestamps) is stored separately at `flags.uesrpg-3ev4.overTimeState` on the AE.
-
-**Why changes[] instead of flags?**
-Foundry VTT preserves AE `changes[]` through all document operations (cloning, transfer, embedded creation). Deep nested flag structures were unreliable across the cloning pipeline.
