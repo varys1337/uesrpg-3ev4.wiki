@@ -1,4 +1,4 @@
-# UESRPG 3ev4 — Attribute Keys for Active Effects (Foundry VTT v13.351)
+# UESRPG 3ev4 — Attribute Keys for Active Effects (Foundry VTT v14)
 
 This page is a **system-specific reference** for **which `key` paths actually do something** in UESRPG 3ev4 when used in:
 
@@ -70,6 +70,33 @@ Location-specific armor rating keys use these canonical tokens:
 - `RightLeg`
 - `LeftLeg`
 
+### Creature type conditional suffixes
+Most deterministic numeric modifier lanes can be made conditional by adding a final creature type suffix:
+
+- Pattern: `<supportedNumericAEKey>.<creatureType>`
+- Example: `system.modifiers.combat.attackTN.undead`
+- The suffix matches the **opposing actor** in an interaction, not the actor carrying the effect.
+- Existing unsuffixed keys continue to work and stack normally with matching suffixed keys.
+
+NPC sheets store the selected creature type in `system.race`. The visible dropdown uses this canonical Rules Compendium / Inhabitants taxonomy:
+
+| ID | Label | Common aliases and profile terms |
+|---|---|---|
+| `humanoid` | Humanoid | men, mer, beast-race, playable race names such as Nord, Breton, Argonian, Khajiit |
+| `beast` | Beast | bestial, animal, wildlife, Call of Nature profiles such as wolf, bear, giant spider, dreugh, troll, giant |
+| `daedra` | Daedra | dremora, atronach, scamp, clannfear, daedroth, xivilai, aureal, mazken, other Summon Daedra profiles |
+| `construct` | Construct | flesh atronach, hulking flesh atronach, automaton, dwemer construct |
+| `undead` | Undead | unded, undeath, skeletal, skeleton, zombie, ghost, wraith, vampire, lich |
+| `spirit` | Spirit | hero of sovngarde, ancestor spirit, shehai |
+| `dragon` | Dragon | dov, dovah |
+| `shadow` | Shadow | creature of the dark, shadow horror, sliver of umbra'keth |
+
+Blank, `Any Race`, `any`, and similar empty values produce no creature type. Legacy/free-text values are normalized at runtime, so older actors remain backward-safe. Unknown valid slugs are still preserved for runtime matching, but they are not shown as dropdown options.
+
+Actors with existing trait/profile data can also resolve creature types even when the race field is blank. For example, an undead trait still resolves `undead`, a Bestial trait resolves `beast`, and Creature of the Dark resolves `shadow`.
+
+Creature type suffixes are only evaluated when the active workflow has a clear opposing actor, such as attacker/defender, caster/target, or opponent. Passive prepared stats and generic resource/preparation effects do not guess a target. Boolean and string keys, including capability flags and condition flags, do not support creature type suffixes.
+
 ---
 
 # Attribute Key Reference
@@ -133,6 +160,11 @@ These keys affect combat TN calculations (unopposed checks and/or opposed workfl
 | `system.modifiers.combat.defenseTN.counter` | number | Counter TN |
 | `system.modifiers.combat.opposed.attackTN` | number | **Opposed-only** attack TN lane (used by “Advantage” effects like Press Advantage / Overextend) |
 
+Creature type examples:
+- `system.modifiers.combat.attackTN.undead` → attack TN bonus against undead defenders.
+- `system.modifiers.combat.defenseTN.evade.daedra` → Evade TN bonus against daedra attackers.
+- `system.modifiers.combat.attackTN.beast` → attack TN bonus against Beast / Bestial defenders.
+
 ---
 
 ## 3) Magic casting TN modifiers
@@ -152,6 +184,11 @@ Casting TN lanes:
 
 > The system also treats each school as a “skill lane” (`system.modifiers.skills.<school>`) in some contexts.
 
+Creature type examples:
+- `system.modifiers.magic.castingTN.necromancy.undead` → Necromancy casting TN bonus when the current target is undead.
+- `system.modifiers.magic.castingTN._all.daedra` → any-school casting TN bonus when the current target is daedra.
+- `system.modifiers.magic.castingTN.mysticism.spirit` → Mysticism casting TN bonus when the current target is a spirit.
+
 ---
 
 ## 4) Magic cost modifiers
@@ -166,6 +203,10 @@ Spell cost lanes:
 
 Examples of `<schoolKey>`: `destruction`, `restoration`, etc.
 
+Creature type examples:
+- `system.modifiers.magic.cost.restoration.undead` → restoration spell cost modifier when the current target is undead.
+- Multi-target workflows only apply target-specific suffixes when the system has a single unambiguous target context.
+
 ---
 
 ## 5) Spell defense modifiers
@@ -174,6 +215,10 @@ Examples of `<schoolKey>`: `destruction`, `restoration`, etc.
 |---|---:|---|
 | `system.modifiers.magic.spellReflect` | number | Spell Reflect chance/bonus (system-specific) |
 | `system.modifiers.magic.spellAbsorption` | number | Spell Absorption chance/bonus (system-specific) |
+
+Creature type examples:
+- `system.modifiers.magic.spellReflect.undead` → reflect bonus against undead casters.
+- `system.modifiers.magic.spellAbsorption.daedra` → absorption bonus against daedra casters.
 
 ---
 
@@ -195,7 +240,7 @@ Examples of `<schoolKey>`: `destruction`, `restoration`, etc.
 | `system.modifiers.combat.damage.dealt` | number or typed | Bonus to damage dealt (see typed syntax below) |
 | `system.modifiers.combat.damage.taken` | number | Modifier to damage taken |
 | `system.modifiers.combat.penetration` | number | Armor penetration bonus |
-| `system.modifiers.combat.damageMitigation.flat` | number | Flat reduction applied during mitigation |
+| `system.modifiers.combat.mitigation.flat` | number | Flat reduction applied during mitigation |
 
 ### Typed bonus damage syntax (supported on `damage.dealt`)
 You can add typed bonus damage using:
@@ -203,6 +248,14 @@ You can add typed bonus damage using:
 - `"<number>[<type>]"`, e.g. `2[fire]`, `-1[shock]`
 
 `<type>` is a damage type key used by the damage resolver (examples: `physical`, `fire`, `frost`, `shock`, `poison`, `disease`, `magic`, `silver`, `sunlight`).
+
+Creature type examples:
+- `system.modifiers.combat.damage.dealt.undead = 2[fire]` → adds a separate +2 fire component against undead defenders.
+- `system.modifiers.combat.penetration.construct = 2` → +2 penetration against construct defenders.
+- `system.modifiers.combat.mitigation.flat.undead = 2` → +2 flat mitigation against undead attackers.
+- `system.modifiers.combat.damage.taken.daedra = -1` → reduce incoming damage from daedra attackers by 1.
+- `system.modifiers.combat.damage.dealt.dragon = 2[shock]` → adds a separate +2 shock component against dragon defenders.
+- `system.modifiers.combat.damage.dealt.shadow = 1[sunlight]` → adds a separate +1 sunlight component against shadow defenders.
 
 ---
 
@@ -215,6 +268,10 @@ You can add typed bonus damage using:
 
 Example location key:
 - `system.modifiers.combat.armorRating.RightArm` → +AR to Right Arm only.
+
+Creature type examples:
+- `system.modifiers.combat.armorRating.undead` → global AR modifier against undead attackers.
+- `system.modifiers.combat.armorRating.RightArm.undead` → Right Arm AR modifier against undead attackers.
 
 ---
 
@@ -253,6 +310,11 @@ These are additive/override lanes read during resistance resolution.
 | `system.modifiers.resistance.sunlightR` | number | Sunlight resistance modifier |
 | `system.modifiers.resistance.physicalR` | number | Physical resistance modifier |
 | `system.modifiers.resistance.natToughness` | number | Natural Toughness modifier |
+
+Creature type examples:
+- `system.resistance.magicR.undead = 2` → +2 magic resistance against undead attackers.
+- `system.modifiers.resistance.magicR.undead = 2` → +2 magic resistance modifier against undead attackers.
+- `system.modifiers.resistance.fireR.daedra = 1` → +1 fire resistance against daedra attackers.
 
 ### C) Legacy / compatibility lanes
 These exist to support older data paths.
@@ -435,6 +497,24 @@ These are boolean “state” flags some rules check directly.
 
 ---
 
+## 18) Degree modifiers
+
+Degree modifier lanes adjust DoS/DoF after the base roll result is known. They are deterministic numeric lanes and can use creature type suffixes when the roll context has an opposing actor.
+
+Common key families:
+- `system.modifiers.degrees.success.<scope>`
+- `system.modifiers.degrees.minimumSuccess.<scope>`
+- `system.modifiers.degrees.failure.<scope>`
+
+Useful scopes include broad lanes such as `_all`, `combat`, and `magic`, plus more specific lanes used by roll workflows such as `combat.attack`, `combat.defense`, and school/skill scopes where available.
+
+Creature type examples:
+- `system.modifiers.degrees.success.combat.attack.undead = 1` → +1 DoS on successful combat attacks against undead defenders.
+- `system.modifiers.degrees.success.magic.necromancy.undead = 1` → +1 DoS on successful necromancy rolls against undead targets.
+- `system.modifiers.degrees.failure.combat.defense.daedra = -1` → adjust DoF for combat defenses against daedra attackers.
+
+---
+
 # Practical Examples (copy/paste ready)
 
 ## Example A — “Press Advantage” (like the built-in combat option)
@@ -477,6 +557,33 @@ Change:
 - Key: `system.traits.movement.waterBreathing`
 - Mode: **OVERRIDE**
 - Value: `true`
+- Priority: `20`
+
+## Example F — “Smite Undead: +2 Fire Damage”
+Adds typed fire damage only when the defender resolves as undead.
+
+Change:
+- Key: `system.modifiers.combat.damage.dealt.undead`
+- Mode: **ADD**
+- Value: `2[fire]`
+- Priority: `20`
+
+## Example G — “Ward Against Undead Magic”
+Adds magic resistance only when the incoming magic damage comes from an undead attacker.
+
+Change:
+- Key: `system.modifiers.resistance.magicR.undead`
+- Mode: **ADD**
+- Value: `2`
+- Priority: `20`
+
+## Example H — “Hunter of Constructs”
+Adds penetration only when damaging construct defenders.
+
+Change:
+- Key: `system.modifiers.combat.penetration.construct`
+- Mode: **ADD**
+- Value: `2`
 - Priority: `20`
 
 ---
