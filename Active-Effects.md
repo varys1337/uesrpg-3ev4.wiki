@@ -1,7 +1,5 @@
 # UESRPG 3ev4 — Attribute Keys for Active Effects (Foundry VTT v14)
 
-This page is a **system-specific reference** for **which `key` paths actually do something** in UESRPG 3ev4 when used in:
-
 - **Active Effects (AE)**: Item → *Active Effects* tab → *Changes* (or Actor effects), and
 - any automation that emits Active Effects (talents, traits, powers, combat advantage, etc.)
 
@@ -10,9 +8,6 @@ If you set a key that the system never reads, nothing will happen (even if Found
 ---
 
 ## How UESRPG reads Active Effects
-
-### Deterministic numeric lanes (recommended)
-Most “number bonuses” in UESRPG are read **deterministically** at runtime:
 
 - Only **ADD** and **OVERRIDE** are interpreted by the UESRPG evaluator.
 - Values must be **numeric** (number or numeric string), except for **typed damage** (see below).
@@ -34,15 +29,32 @@ Use **OVERRIDE** for boolean flags. Value can be `true`, `false`, `1`, `0`, `"tr
 Some temporary combat effects are only meant to apply in a specific context (e.g. “only vs this opponent”, “only melee attacks”).
 
 Convention used by UESRPG:
-- Put conditions in `effect.flags.uesrpg.conditions` as an object, e.g.
+- Put conditions in `effect.flags.uesrpg-3ev4.conditions` as an object, e.g.
   - `opponentUuid`
   - `attackMode` (`melee|ranged|magic`)
   - `itemUuid`
   - `requireIsolatedDuel` (special boolean; evaluated dynamically)
 
-> If an effect has `flags.uesrpg.conditions`, **all present conditions must match**, or the change is ignored for that evaluation pass.
+Legacy effects that still store conditions under `effect.flags.uesrpg.conditions` are read through the system's fallback helper, but new content should use the canonical `uesrpg-3ev4` flag scope.
 
----
+> If an effect has `flags.uesrpg-3ev4.conditions`, **all present conditions must match**, or the change is ignored for that evaluation pass.
+
+### Numeric value templates in AE Changes
+UESRPG supports limited template interpolation in numeric Active Effect **Value** fields. These templates are used in the **Value** column, not the **Key** column.
+
+Supported template roots:
+
+| Root | Example | Notes |
+|---|---|---|
+| `actor` | `{{actor.system.characteristics.wp.value}}` | The actor currently being evaluated. |
+| `item` | `{{item.system.level}}` | The item parent/source when available to the evaluator. |
+| `effect` | `{{effect.flags.uesrpg-3ev4.spellStrengthValue}}` | The Active Effect being evaluated. This is the safest root for spell-created AE metadata. |
+
+Rules for numeric templates:
+- The resolved value must be numeric, a numeric string, or a simple numeric expression after interpolation.
+- If any template cannot be resolved, the change is ignored for that evaluation pass.
+- Unsafe path segments such as `__proto__`, `prototype`, and `constructor` are rejected.
+- Simple arithmetic after interpolation is supported, e.g. `{{effect.flags.uesrpg-3ev4.spellStrengthValue}} + 2`.
 
 ## Key naming rules you’ll need
 
@@ -207,9 +219,7 @@ Creature type examples:
 - `system.modifiers.magic.cost.restoration.undead` → restoration spell cost modifier when the current target is undead.
 - Multi-target workflows only apply target-specific suffixes when the system has a single unambiguous target context.
 
----
-
-## 5) Spell defense modifiers
+ Spell defense modifiers
 
 | Key | Type | What it affects |
 |---|---:|---|
@@ -220,6 +230,49 @@ Creature type examples:
 - `system.modifiers.magic.spellReflect.undead` → reflect bonus against undead casters.
 - `system.modifiers.magic.spellAbsorption.daedra` → absorption bonus against daedra casters.
 
+## 5) Spell-created Active Effect value templates
+Spell-created Active Effects receive spell/cast metadata under `effect.flags.uesrpg-3ev4`. These paths are intended for scalable spell automation where the same embedded AE should change value depending on the spell's resolved cast context.
+
+Use these paths in numeric **Value** fields:
+
+| Template | Use |
+|---|---|
+| `{{effect.flags.uesrpg-3ev4.spellStrengthValue}}` | Resolved numeric Spell Strength for this cast. Prefer this for scalable spell effects. If the spell has no explicit Spell Strength formula, the cast context resolves the fallback from the caster's Willpower Bonus. |
+| `{{effect.flags.uesrpg-3ev4.spellLevel}}` | Static/base spell item level. Use this only when the AE should remain tied to the spell item's base level. |
+| `{{effect.flags.uesrpg-3ev4.baseLevel}}` | Base level recorded in the cast context. Usually the same practical value as `spellLevel`, but stored as cast metadata. |
+| `{{effect.flags.uesrpg-3ev4.castLevel}}` | Actual selected cast/scaling level. Falls back to base level when the spell was not upcast/scaled. |
+| `{{effect.flags.uesrpg-3ev4.actualCost}}` | Resolved spell cost for this cast. |
+| `{{effect.flags.uesrpg-3ev4.costPaid}}` | Cost paid/stored for upkeep or origin tracking. |
+| `{{effect.flags.uesrpg-3ev4.upkeepCost}}` | Upkeep cost stored on target spell effects/tracker effects. |
+| `{{effect.flags.uesrpg-3ev4.durationSeconds}}` | Canonical duration in seconds, when applicable. |
+| `{{effect.flags.uesrpg-3ev4.durationRounds}}` | Canonical duration in rounds, when applicable. |
+| `{{effect.flags.uesrpg-3ev4.durationStartTime}}` | World-time anchor for duration tracking, when applicable. |
+| `{{effect.flags.uesrpg-3ev4.durationStartRound}}` | Combat-round anchor for duration tracking, when applicable. |
+| `{{effect.flags.uesrpg-3ev4.durationStartTurn}}` | Combat-turn anchor for duration tracking, when applicable. |
+
+
+For upcast/scaled spell effects, prefer:
+
+```js
+{{effect.flags.uesrpg-3ev4.spellStrengthValue}}
+```
+
+instead of:
+
+```js
+{{effect.flags.uesrpg-3ev4.spellLevel}}
+```
+
+because `spellStrengthValue` reflects the resolved cast profile, while `spellLevel` is the static/base spell item level.
+
+Example numeric Value fields:
+
+```js
+{{effect.flags.uesrpg-3ev4.spellStrengthValue}}
+{{effect.flags.uesrpg-3ev4.spellStrengthValue}} + 2
+{{effect.flags.uesrpg-3ev4.castLevel}} * 2
+-{{effect.flags.uesrpg-3ev4.spellStrengthValue}}
+```
 ---
 
 ## 6) Stealth modifiers
@@ -585,6 +638,29 @@ Change:
 - Mode: **ADD**
 - Value: `2`
 - Priority: `20`
+
+## Example I — “Oakflesh / Shield: AR scales with Spell Strength”
+Use this on a spell's embedded Active Effect when the spell should grant a defensive bonus equal to the resolved Spell Strength for that cast.
+
+Change:
+- Key: `system.modifiers.combat.armorRating`
+- Mode: **ADD**
+- Value: `{{effect.flags.uesrpg-3ev4.spellStrengthValue}}`
+- Priority: `20`
+
+Optional Body-only variant:
+- Key: `system.modifiers.combat.armorRating.Body`
+- Mode: **ADD**
+- Value: `{{effect.flags.uesrpg-3ev4.spellStrengthValue}}`
+- Priority: `20`
+
+Optional stronger version:
+- Key: `system.modifiers.combat.armorRating`
+- Mode: **ADD**
+- Value: `{{effect.flags.uesrpg-3ev4.spellStrengthValue}} + 2`
+- Priority: `20`
+
+Use `spellStrengthValue` rather than `spellLevel` here so the same AE scales correctly when the spell is upcast or uses a custom Spell Strength formula.
 
 ---
 
